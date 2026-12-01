@@ -32,24 +32,34 @@ export function automaticSundayOvernightTransfers(workspace,week){
 // The payroll calculations themselves already apply to every pair of weeks;
 // this inventory makes historical corrections and exceptions visible.
 export function historicalSundayOvernightAudit(workspace){
- const weeks=Object.keys(workspace.weeks||{}).sort();
- const records=[];
+ const weeks=Object.keys(workspace.weeks||{}).sort(),records=[];
  for(const fromWeek of weeks){
   const state=workspace.weeks[fromWeek];
   if(!state||state.isTest)continue;
-  const prior=new Date(fromWeek+'T12:00:00Z');
-  prior.setUTCDate(prior.getUTCDate()-7);
-  const toWeek=prior.toISOString().slice(0,10);
-  if(!workspace.weeks[toWeek]||workspace.weeks[toWeek].isTest)continue;
-  const candidates=sundayContinuationCandidates(workspace,fromWeek);
-  for(const c of candidates)records.push({
-   fromWeek,toWeek,guard:c.guard,post:c.shift.post,start:c.shift.start,end:c.shift.end,
-   hours:c.hours,needsReview:c.needsReview,duplicate:c.alreadyInSunday,
-   status:c.needsReview?'REVIEW':c.alreadyInSunday?'ALREADY_COUNTED':'AUTO_TRANSFER',
-   note:c.needsReview?c.reason:c.alreadyInSunday
-    ?'The overnight is already credited in the earlier Sunday schedule.'
-    :'All overnight hours are credited to the earlier Sunday payroll week.'
-  });
+  const priorDate=new Date(fromWeek+'T12:00:00Z');
+  priorDate.setUTCDate(priorDate.getUTCDate()-7);
+  const toWeek=priorDate.toISOString().slice(0,10);
+  const previous=workspace.weeks[toWeek];
+  const candidates=new Map(sundayContinuationCandidates(workspace,fromWeek)
+   .map(c=>[segmentKey(c.shift),c]));
+  const shifts=ledger(state).filter(r=>r.guard&&!r.paidHoliday&&r.p===1&&r.day===0&&r.start===1380&&r.end===1860);
+  for(const shift of shifts){
+   const k=segmentKey(shift),c=candidates.get(k);
+   const manual=transferForShift(workspace,fromWeek,shift);
+   const exception=(workspace.continuationDecisions||[]).some(d=>d.decision==='NO'&&d.fromWeek===fromWeek
+    &&d.guard===shift.guard&&d.id?.includes(k));
+   let status,note;
+   if(manual){status='MANUAL_TRANSFER';note='Saved manual transfer: '+manual.fromWeek+' to '+manual.toWeek+'.';}
+   else if(exception){status='EXCEPTION';note='Manager chose to leave this overnight in its listed payroll week.';}
+   else if(!previous||previous.isTest){status='MISSING_WEEK';note='Previous Sunday schedule is missing or a test week; cross-week hours cannot be credited automatically.';}
+   else if(c?.needsReview){status='REVIEW';note=c.reason;}
+   else if(c?.alreadyInSunday){status='ALREADY_COUNTED';note='The overnight is already credited in the earlier Sunday schedule.';}
+   else if(c){status='AUTO_TRANSFER';note='All overnight hours are credited to the earlier Sunday payroll week.';}
+   else {status='REVIEW';note='Could not reconcile this overnight automatically.';}
+   records.push({fromWeek,toWeek,guard:shift.guard,post:shift.post,start:shift.start,end:shift.end,
+    hours:(shift.end-shift.start)/60,status,needsReview:['REVIEW','MISSING_WEEK'].includes(status),
+    duplicate:status==='ALREADY_COUNTED',note});
+  }
  }
  return records;
 }
