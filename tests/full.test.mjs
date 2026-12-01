@@ -180,7 +180,14 @@ test('Sunday continuation suggests a confirmed transfer, remembers No, skips dup
  const no=answerSundayContinuation(w,w.activeWeek,candidates[0].id,false);assert.equal(sundayContinuationCandidates(no,w.activeWeek).length,0);assert.equal(payrollForWeek(no,'2026-10-04')[0].worked,8);assert.equal(payrollForWeek(no,'2026-09-27')[0].worked,8);validateWorkspace(no);
  const missing=structuredClone(w);delete missing.weeks['2026-09-27'];assert.equal(sundayContinuationCandidates(missing,w.activeWeek).length,0);
  const duplicate=structuredClone(w);duplicate.weeks['2026-09-27'].rows.push({...row('overnight','Assouman',1,1380,1860),guards:['','','','','','','Assouman']});assert.equal(sundayContinuationCandidates(duplicate,w.activeWeek).length,0);
- const other=structuredClone(w);other.weeks['2026-09-27'].rows[0].guards[6]='Other Guard';assert.equal(sundayContinuationCandidates(other,w.activeWeek).length,0);
+ const other=structuredClone(w);other.weeks['2026-09-27'].rows[0].guards[6]='Other Guard';
+ assert.equal(sundayContinuationCandidates(other,w.activeWeek).length,1,'Prior Sunday guard must not control the overnight guard’s payroll week');
+ const otherPrev=payrollForWeek(other,'2026-09-27');
+ assert.equal(otherPrev.find(r=>r.guard==='Other Guard'&&r.day===6).worked,8);
+ assert.equal(otherPrev.find(r=>r.guard==='Assouman'&&r.day===6).worked,8);
+ assert.equal(payrollForWeek(other,'2026-10-04').find(r=>r.guard==='Assouman')?.worked||0,0);
+ const otherNo=answerSundayContinuation(other,w.activeWeek,sundayContinuationCandidates(other,w.activeWeek)[0].id,false);
+ assert.equal(payrollForWeek(otherNo,'2026-10-04').find(r=>r.guard==='Assouman')?.worked,8);
 });
 
 test('08:30–16:30 linked shift updates both parts, supports separate cover and handles early/late boundaries',async()=>{
