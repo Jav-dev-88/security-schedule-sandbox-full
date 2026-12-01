@@ -8,7 +8,7 @@ import {holidayOnDate,validateHolidays} from './holidays.js';
 import {prepareSchedulePrint,clearSchedulePrint} from './schedule-print.js';
 import {openHoursSummary,staffingHoursSummary} from './schedule-summary.js';
 import {activeGuardNames,removeGuard,restoreGuard} from './staff-model.js';
-import {addPayrollTransfer,removePayrollTransfer,transferForShift,payrollForWeek,sundayContinuationCandidates,automaticSundayOvernightTransfers,historicalSundayOvernightAudit,answerSundayContinuation} from './payroll-transfers.js';
+import {addPayrollTransfer,removePayrollTransfer,transferForShift,payrollForWeek,sundayContinuationCandidates,automaticSundayOvernightTransfers,answerSundayContinuation} from './payroll-transfers.js';
 import {saveAdjustment,removeAdjustment} from './pay-adjustments.js';
 import {assignmentClassifier} from './assignment-status.js';
 import {payrollSummary,workedTotalsByDay} from './payroll.js';
