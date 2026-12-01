@@ -28,6 +28,31 @@ export function automaticSundayOvernightTransfers(workspace,week){
   note:c.alreadyInSunday?'Already recorded in prior Sunday schedule; exclude next-week copy.':'Automatically attributed to Sunday clock-in workweek.'
  }));
 }
+// Review every saved schedule pair without changing the stored schedules.
+// The payroll calculations themselves already apply to every pair of weeks;
+// this inventory makes historical corrections and exceptions visible.
+export function historicalSundayOvernightAudit(workspace){
+ const weeks=Object.keys(workspace.weeks||{}).sort();
+ const records=[];
+ for(const fromWeek of weeks){
+  const state=workspace.weeks[fromWeek];
+  if(!state||state.isTest)continue;
+  const prior=new Date(fromWeek+'T12:00:00Z');
+  prior.setUTCDate(prior.getUTCDate()-7);
+  const toWeek=prior.toISOString().slice(0,10);
+  if(!workspace.weeks[toWeek]||workspace.weeks[toWeek].isTest)continue;
+  const candidates=sundayContinuationCandidates(workspace,fromWeek);
+  for(const c of candidates)records.push({
+   fromWeek,toWeek,guard:c.guard,post:c.shift.post,start:c.shift.start,end:c.shift.end,
+   hours:c.hours,needsReview:c.needsReview,duplicate:c.alreadyInSunday,
+   status:c.needsReview?'REVIEW':c.alreadyInSunday?'ALREADY_COUNTED':'AUTO_TRANSFER',
+   note:c.needsReview?c.reason:c.alreadyInSunday
+    ?'The overnight is already credited in the earlier Sunday schedule.'
+    :'All overnight hours are credited to the earlier Sunday payroll week.'
+  });
+ }
+ return records;
+}
 export function payrollForWeek(workspace,week,stateOverride=null){const state=stateOverride||workspace.weeks[week]||{rows:[],plans:{},overrides:{},events:[]};if(state.isTest)return [];const nextEnd=new Date(week+'T12:00:00Z');nextEnd.setUTCDate(nextEnd.getUTCDate()+7);
  const followingWeek=nextEnd.toISOString().slice(0,10);
  const automaticOut=automaticSundayOvernightTransfers(workspace,week);
