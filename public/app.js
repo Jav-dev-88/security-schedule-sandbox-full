@@ -8,7 +8,7 @@ import {holidayOnDate,validateHolidays} from './holidays.js';
 import {prepareSchedulePrint,clearSchedulePrint} from './schedule-print.js';
 import {openHoursSummary,staffingHoursSummary} from './schedule-summary.js';
 import {activeGuardNames,removeGuard,restoreGuard} from './staff-model.js';
-import {addPayrollTransfer,removePayrollTransfer,transferForShift,payrollForWeek,sundayContinuationCandidates,answerSundayContinuation} from './payroll-transfers.js';
+import {addPayrollTransfer,removePayrollTransfer,transferForShift,payrollForWeek,sundayContinuationCandidates,automaticSundayOvernightTransfers,answerSundayContinuation} from './payroll-transfers.js';
 import {saveAdjustment,removeAdjustment} from './pay-adjustments.js';
 import {assignmentClassifier} from './assignment-status.js';
 import {payrollSummary,workedTotalsByDay} from './payroll.js';
@@ -307,7 +307,16 @@ $('downloadTransferPayroll').onclick=()=>{const week=workspace.activeWeek,rows=p
 async function removeGuardFromStaff(name){if(!confirm('Remove '+name+' from new assignment lists? Saved schedules and payroll history stay. New weeks will leave their shifts needing coverage. Their login account is managed separately in Accounts.'))return;try{await savesFinished();const next=removeGuard(workspace,name);await saveBlocking(next,'Removed guard from active Staff: '+name);workspace=next;STAFF.splice(0,STAFF.length,...activeGuardNames(workspace));$('payGuard').innerHTML=guardOptions(true);render();status(name+' removed from active Staff.');}catch(e){status(e.message,true);}}
 async function restoreGuardToStaff(name){try{await savesFinished();const next=restoreGuard(workspace,name);await saveBlocking(next,'Restored guard to active Staff: '+name);workspace=next;STAFF.splice(0,STAFF.length,...activeGuardNames(workspace));$('payGuard').innerHTML=guardOptions(true);render();status(name+' restored to Staff.');}catch(e){status(e.message,true);}}
 
-function renderSundayContinuations(){const candidates=workspace.mode==='weekly'?sundayContinuationCandidates(workspace,workspace.activeWeek):[];$('sundayContinuationPanel').classList.toggle('hidden',!candidates.length);$('sundayContinuationPanel').innerHTML=candidates.map((c,i)=>'<div class="change"><div><b>'+esc(c.guard)+' — Sunday overnight</b><br>'+(c.alreadyInSunday?'The same overnight is already recorded in <b>W-E '+displayDate(c.toWeek)+'</b>, so this following-week copy is excluded from payroll.':'Automatically counting '+num(c.hours)+' hours in <b>W-E '+displayDate(c.toWeek)+'</b> (the Sunday the guard clocks in).')+' The hours are not counted again in W-E '+displayDate(c.fromWeek)+'.</div><div class="toolbar"><button data-continuation-no="'+i+'">These were separate shifts — keep hours in this week</button></div></div>').join('');for(const b of $('sundayContinuationPanel').querySelectorAll('[data-continuation-no]'))b.onclick=()=>saveSundayContinuation(candidates[+b.dataset.continuationNo].id,false);}
+function renderSundayContinuations(){
+ const issues=workspace.mode==='weekly'
+  ?sundayContinuationCandidates(workspace,workspace.activeWeek).filter(c=>c.needsReview):[];
+ // Normal Sunday payroll attribution is automatic and is explained in the
+ // payroll breakdown, not in a large persistent warning banner.
+ $('sundayContinuationPanel').classList.toggle('hidden',!issues.length);
+ $('sundayContinuationPanel').innerHTML=issues.map((c,i)=>'<div class="change"><div><b>Review Sunday overnight · '+esc(c.guard)+'</b><br>'+esc(c.reason)+' <b>W-E '+displayDate(c.toWeek)+'</b> / <b>W-E '+displayDate(c.fromWeek)+'</b>. This next-week shift remains in its listed payroll week until you resolve the schedule conflict.</div><div class="toolbar"><button data-continuation-no="'+i+'">Confirm separate shifts — keep in this week</button></div></div>').join('');
+ for(const b of $('sundayContinuationPanel').querySelectorAll('[data-continuation-no]'))
+  b.onclick=()=>saveSundayContinuation(issues[+b.dataset.continuationNo].id,false);
+}
 async function saveSundayContinuation(id,accept){try{await savesFinished();const next=answerSundayContinuation(workspace,workspace.activeWeek,id,accept);await saveBlocking(next,accept?'Confirmed Sunday continuation payroll transfer':'Kept overnight hours in current payroll week');workspace=next;history=[];render();status(accept?'Sunday overnight hours transferred once to the previous week.':'Hours kept in the current payroll week.');}catch(e){status(e.message,true);}}
 
 $('vacationScheduledDays').onclick=()=>{$('attendanceVacationDays').querySelectorAll('[data-vacation-day]').forEach(input=>input.checked=!input.disabled);};$('vacationJustThisDay').onclick=()=>{$('attendanceVacationDays').querySelectorAll('[data-vacation-day]').forEach(input=>input.checked=+input.dataset.vacationDay===editing.day);};
@@ -332,9 +341,16 @@ function leaveDateRanges(days){const sorted=[...days].sort((a,b)=>a-b),ranges=[]
 
 function renderHoursExplanation(guard,day,scheduled,worked){
  const week=workspace.activeWeek,active=workspace.mode==='weekly'&&!state.isTest;
- const records=active?(workspace.payrollTransfers||[]).filter(t=>(!guard||t.guard===guard)&&((t.fromWeek===week&&(day==='all'||t.day===+day))||(t.toWeek===week&&!workspace.weeks[t.fromWeek]?.isTest&&(day==='all'||+day===6)))):[];
+ const nextDate=new Date(week+'T12:00:00Z');nextDate.setUTCDate(nextDate.getUTCDate()+7);
+ const followingWeek=nextDate.toISOString().slice(0,10);
+ const automatic=active?[...automaticSundayOvernightTransfers(workspace,week),
+  ...automaticSundayOvernightTransfers(workspace,followingWeek).filter(t=>!t.deduplicated)]:[];
+ const manual=active?workspace.payrollTransfers||[]:[];
+ const records=[...manual,...automatic].filter(t=>(!guard||t.guard===guard)&&
+  ((t.fromWeek===week&&(day==='all'||t.day===+day))||
+   (t.toWeek===week&&(day==='all'||+day===6)&&!workspace.weeks[t.fromWeek]?.isTest&&!t.deduplicated)));
  const incoming=records.filter(t=>t.toWeek===week).reduce((n,t)=>n+t.hours,0),outgoing=records.filter(t=>t.fromWeek===week).reduce((n,t)=>n+t.hours,0),correction=worked-(scheduled+incoming-outgoing);
- $('hoursExplanation').innerHTML='<h3>Where these hours come from</h3><div class="hours-equation"><span>On this schedule <b>'+num(scheduled)+' hrs</b></span><span>+ From other weeks <b>'+num(incoming)+' hrs</b></span><span>− Counted in other weeks <b>'+num(outgoing)+' hrs</b></span>'+(Math.abs(correction)>.001?'<span>Overlap reconciliation <b>'+num(correction)+' hrs</b></span>':'')+'<span class="result">= Payroll worked <b>'+num(worked)+' hrs</b></span></div><p>'+esc(guard||'All guards')+' · '+(day==='all'?'Whole week':DAYS[+day])+'. Daily totals under Third Platoon follow the schedule. Payroll totals include saved week transfers. Leave and pay adjustments are separate; OT is already part of worked hours.</p>'+(records.length?'<details open><summary>Transfer details ('+records.length+')</summary><ul>'+records.map(t=>'<li><b>'+esc(t.guard)+' · '+(t.toWeek===week?'+':'−')+num(t.hours)+' hrs</b> · W-E '+displayDate(t.fromWeek)+' → W-E '+displayDate(t.toWeek)+' · '+esc(t.post)+' · '+fmt(t.start)+'–'+fmt(t.end)+'<br>'+esc(t.note)+'</li>').join('')+'</ul></details>':'<p>No payroll transfers affect this selection.</p>');
+ $('hoursExplanation').innerHTML='<h3>Where these hours come from</h3><div class="hours-equation"><span>On this schedule <b>'+num(scheduled)+' hrs</b></span><span>+ From other weeks <b>'+num(incoming)+' hrs</b></span><span>− Counted in other weeks <b>'+num(outgoing)+' hrs</b></span>'+(Math.abs(correction)>.001?'<span>Overlap reconciliation <b>'+num(correction)+' hrs</b></span>':'')+'<span class="result">= Payroll worked <b>'+num(worked)+' hrs</b></span></div><p>'+esc(guard||'All guards')+' · '+(day==='all'?'Whole week':DAYS[+day])+'. Daily totals under Third Platoon follow the schedule. Payroll totals include saved week transfers. Leave and pay adjustments are separate; OT is already part of worked hours.</p>'+(records.length?'<details open><summary>Transfer details ('+records.length+')</summary><ul>'+records.map(t=>'<li><b>'+esc(t.guard)+' · '+(t.toWeek===week?'+':'−')+num(t.hours)+' hrs</b> · W-E '+displayDate(t.fromWeek)+' → W-E '+displayDate(t.toWeek)+' · '+esc(t.post)+' · '+fmt(t.start)+'–'+fmt(t.end)+'<br>'+esc(t.note||'Sunday clock-in week')+'</li>').join('')+'</ul></details>':'<p>No payroll transfers affect this selection.</p>');
 }
 
 async function recheckVacations(){
