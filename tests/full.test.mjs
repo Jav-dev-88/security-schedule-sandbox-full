@@ -189,7 +189,7 @@ test('Sunday continuation suggests a confirmed transfer, remembers No, skips dup
  const duplicate=structuredClone(w);duplicate.weeks['2026-09-27'].rows.push({...row('overnight','Assouman',1,1380,1860),guards:['','','','','','','Assouman']});
  assert.equal(sundayContinuationCandidates(duplicate,w.activeWeek).length,1);
  assert.equal(sundayContinuationCandidates(duplicate,w.activeWeek)[0].alreadyInSunday,true);
- assert.equal(payrollForWeek(duplicate,'2026-09-27').find(r=>r.guard==='Assouman'&&r.day===6).worked,8,'Identical overnight only counted once');
+ assert.equal(payrollForWeek(duplicate,'2026-09-27').find(r=>r.guard==='Assouman'&&r.day===6).worked,16,'Sunday afternoon (8h) plus the one recorded overnight (8h), with no duplicate overnight credit');
  assert.equal(payrollForWeek(duplicate,'2026-10-04').find(r=>r.guard==='Assouman')?.worked||0,0);
  const other=structuredClone(w);other.weeks['2026-09-27'].rows[0].guards[6]='Other Guard';
  assert.equal(sundayContinuationCandidates(other,w.activeWeek).length,1,'Prior Sunday guard must not control the overnight guard’s payroll week');
