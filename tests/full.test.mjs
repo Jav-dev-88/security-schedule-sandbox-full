@@ -196,7 +196,7 @@ test('Sunday continuation suggests a confirmed transfer, remembers No, skips dup
  assert.equal(sundayContinuationCandidates(conflict,w.activeWeek)[0].needsReview,true);
  assert.equal(sundayContinuationCandidates(conflict,w.activeWeek)[0].alreadyInSunday,false);
  assert.equal(payrollForWeek(conflict,'2026-10-04').find(r=>r.guard==='Assouman').worked,8,'Uncertain assignment must remain until reviewed');
- assert.equal(payrollForWeek(conflict,'2026-09-27').find(r=>r.guard==='Assouman'&&r.day===6).worked,8,'Do not add hours across an ambiguous mismatch');
+ assert.equal(payrollForWeek(conflict,'2026-09-27').find(r=>r.guard==='Assouman'&&r.day===6).worked,16,'Keep the two actual Sunday rows, without attributing another next-week overnight');
  const multiple=structuredClone(duplicate);
  multiple.weeks['2026-09-27'].rows.push({...multiple.weeks['2026-09-27'].rows.at(-1),id:'another-overnight'});
  assert.equal(sundayContinuationCandidates(multiple,w.activeWeek)[0].needsReview,true);
