@@ -15,22 +15,22 @@ function incomingShiftRecords(workspace,records){
   return bounds.slice(0,-1).map((start,i)=>({...t,start,end:bounds[i+1],billable:t.billable||billing.some(([a,b])=>a<=start&&b>=bounds[i+1])}));
  });
 }
-// Sunday 15:00–23:00 followed by the same guard's next-week Monday
-// 23:00–07:00 row represents a continuous Sunday-start overnight for payroll.
-// Derive its ownership instead of persisting an extra transfer: calculations
-// remain correct when either schedule is edited or a saved week is reloaded.
+// In this building's schedule, Platoon 1's Monday-column 23:00–07:00
+// is the shift clocked into on the PRECEDING Sunday at 23:00.
+// Derive payroll ownership from the clock-in week across two saved schedules.
+// The preceding afternoon assignment is irrelevant, including its guard.
 export function automaticSundayOvernightTransfers(workspace,week){
  return sundayContinuationCandidates(workspace,week).map(c=>({
   id:'automatic-sunday:'+c.id,guard:c.guard,fromWeek:c.fromWeek,toWeek:c.toWeek,
   segment:segmentKey(c.shift),day:c.shift.day,hours:c.hours,
   post:c.shift.post,start:c.shift.start,end:c.shift.end,
-  billable:!!c.shift.billable,automatic:true
+  billable:!!c.shift.billable,automatic:true,deduplicated:!!c.alreadyInSunday
  }));
 }
 export function payrollForWeek(workspace,week,stateOverride=null){const state=stateOverride||workspace.weeks[week]||{rows:[],plans:{},overrides:{},events:[]};if(state.isTest)return [];const nextEnd=new Date(week+'T12:00:00Z');nextEnd.setUTCDate(nextEnd.getUTCDate()+7);
  const followingWeek=nextEnd.toISOString().slice(0,10);
  const automaticOut=automaticSundayOvernightTransfers(workspace,week);
- const automaticIn=automaticSundayOvernightTransfers(workspace,followingWeek).filter(t=>t.toWeek===week);
+ const automaticIn=automaticSundayOvernightTransfers(workspace,followingWeek).filter(t=>t.toWeek===week&&!t.deduplicated);
  const out=[...(workspace.payrollTransfers||[]).filter(t=>t.fromWeek===week),...automaticOut];
  const incoming=[...(workspace.payrollTransfers||[]).filter(t=>t.toWeek===week&&!workspace.weeks[t.fromWeek]?.isTest),...automaticIn];const result=payrollSummary(state,8,out.map(t=>t.segment)),groups=new Map(result.map(g=>[g.guard+'|'+g.day,g]));
  const group=(guard,day)=>{const k=guard+'|'+day;if(!groups.has(k))groups.set(k,{guard,day,shifts:[],worked:0,billable:0,nonBillable:0,regular:0,extraWorked:0,paidLeave:0,adjustmentHours:0,payable:0,overlap:0,crossSunday:false});return groups.get(k);};
@@ -43,19 +43,32 @@ export function payrollForWeek(workspace,week,stateOverride=null){const state=st
  return withWeeklyOvertime([...groups.values()],workspace.settings?.overtimeHours??40);
 }
 
-export function sundayContinuationCandidates(workspace,week){const state=workspace.weeks[week];if(!state||state.isTest)return [];const end=new Date(week+'T12:00:00Z');end.setUTCDate(end.getUTCDate()-7);const previousWeek=end.toISOString().slice(0,10),previous=workspace.weeks[previousWeek];if(!previous||previous.isTest)return [];const prior=ledger(previous).filter(r=>r.guard&&!r.paidHoliday),current=ledger(state).filter(r=>r.guard&&!r.paidHoliday&&r.day===0&&r.start===1380&&r.end===1860),candidates=[];
+export function sundayContinuationCandidates(workspace,week){
+ const state=workspace.weeks[week];
+ if(!state||state.isTest)return [];
+ const previousEnd=new Date(week+'T12:00:00Z');
+ previousEnd.setUTCDate(previousEnd.getUTCDate()-7);
+ const previousWeek=previousEnd.toISOString().slice(0,10);
+ const previous=workspace.weeks[previousWeek];
+ // The previous saved schedule owns this Sunday workweek. Never claim a
+ // transfer into a deleted or test week, or move anything inside the Master.
+ if(!previous||previous.isTest)return [];
+ const prior=ledger(previous).filter(r=>r.guard&&!r.paidHoliday);
+ // Only Platoon 1's Monday-column 23:00–07:00 is Sunday-start at this site.
+ // This does NOT pick up ordinary Monday nights or other platoons.
+ const current=ledger(state).filter(r=>r.guard&&!r.paidHoliday&&r.p===1&&r.day===0&&r.start===1380&&r.end===1860);
+ const candidates=[];
  for(const shift of current){
-  // Clock-in week belongs to Sunday even when a different guard worked the
-  // preceding 15:00–23:00 shift. The Sunday post is evidence that this legacy
-  // Monday-column overnight is the Sunday-start continuation; it is not used
-  // to determine which employee receives the overnight's hours.
-  const earlier=prior.find(r=>r.day===6&&r.start===900&&r.end===1380&&r.guard===shift.guard)
-    ||prior.find(r=>r.day===6&&r.start===900&&r.end===1380);
-  if(!earlier||transferForShift(workspace,week,shift))continue;
- // Do not propose adding hours if an overnight is already recorded in the prior Sunday payroll.
- if(prior.some(r=>r.guard===shift.guard&&r.day===6&&r.start===1380&&r.end===1860))continue;
- const id=[week,segmentKey(shift),shift.guard,previousWeek,segmentKey(earlier)].join('::');if((workspace.continuationDecisions||[]).some(d=>d.decision==='NO'&&(d.id===id||(d.fromWeek===week&&d.guard===shift.guard&&d.id?.includes(segmentKey(shift))))))continue;
- candidates.push({id,guard:shift.guard,shift,fromWeek:week,toWeek:previousWeek,hours:8});}
+  if(transferForShift(workspace,week,shift))continue;
+  const segment=segmentKey(shift);
+  const id=[week,segment,shift.guard,previousWeek,'platoon1-sunday-clock-in'].join('::');
+  if((workspace.continuationDecisions||[]).some(d=>d.decision==='NO'&&d.fromWeek===week&&d.guard===shift.guard&&(d.id===id||d.id?.includes(segment))))continue;
+  // Older schedules may already contain the very same overnight in the
+  // preceding Sunday's own column. Exclude the next-week copy from payroll
+  // without adding a second 8-hour credit to the preceding week.
+  const alreadyInSunday=prior.some(r=>r.guard===shift.guard&&r.day===6&&r.p===1&&r.start===1380&&r.end===1860);
+  candidates.push({id,guard:shift.guard,shift,fromWeek:week,toWeek:previousWeek,hours:8,alreadyInSunday});
+ }
  return candidates;
 }
 export function answerSundayContinuation(workspace,week,id,accept){const candidate=sundayContinuationCandidates(workspace,week).find(c=>c.id===id);if(!candidate)throw Error('These shifts changed. Refresh and review them again.');if(accept)return addPayrollTransfer(workspace,week,candidate.shift,candidate.toWeek,'Sunday 23:00–07:00 overnight: count on Sunday clock-in week');const next=structuredClone(workspace);next.continuationDecisions??=[];next.continuationDecisions.push({id,guard:candidate.guard,fromWeek:week,toWeek:candidate.toWeek,decision:'NO',created:new Date().toISOString()});return next;}
