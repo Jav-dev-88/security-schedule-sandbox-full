@@ -1,7 +1,7 @@
 import {staffingHoursSummary} from './schedule-summary.js';
 import {ledger,applyRows} from './editor-model.js';
 import {workedTotalsByDay,payrollSummary} from './payroll.js';
-import {payrollForWeek} from './payroll-transfers.js';
+import {payrollForWeek,automaticSundayOvernightTransfers} from './payroll-transfers.js';
 import {assignmentClassifier} from './assignment-status.js';
 const key=r=>r.guard+'|'+r.day,sum=(rows,k)=>rows.reduce((n,r)=>n+(r[k]||0),0);
 export function weeklyHoursBreakdown(workspace,week,{guard='',day='all'}={}){
@@ -18,7 +18,19 @@ export function weeklyHoursBreakdown(workspace,week,{guard='',day='all'}={}){
  }
  const order=(a,b)=>a.day-b.day||a.guard.localeCompare(b.guard);changes.sort(order);payrollChanges.sort(order);
  const masterHours=[...baseline.values()].reduce((n,r)=>n+r.worked,0),scheduledHours=[...scheduled.values()].reduce((n,r)=>n+r.worked,0),payrollHours=sum(pay,'worked'),incoming=state.isTest?0:sum(pay,'transferredIn'),outgoing=state.isTest?0:sum(pay,'transferredOut');
- const transfers=state.isTest?[]:(workspace.payrollTransfers||[]).filter(t=>(!guard||t.guard===guard)&&(t.fromWeek===week&&(day==='all'||t.day===Number(day))||t.toWeek===week&&!workspace.weeks[t.fromWeek]?.isTest&&(day==='all'||Number(day)===6)));
+ const following=new Date(week+'T12:00:00Z');following.setUTCDate(following.getUTCDate()+7);
+ const nextWeek=following.toISOString().slice(0,10);
+ const automatic=state.isTest?[]:[...automaticSundayOvernightTransfers(workspace,week),
+  ...automaticSundayOvernightTransfers(workspace,nextWeek).filter(t=>!t.deduplicated)];
+ const transfers=state.isTest?[]:[...(workspace.payrollTransfers||[]),...automatic]
+  .filter(t=>(!guard||t.guard===guard)&&(
+    (t.fromWeek===week&&(day==='all'||t.day===Number(day)))||
+    (t.toWeek===week&&!t.deduplicated&&!workspace.weeks[t.fromWeek]?.isTest&&(day==='all'||Number(day)===6))
+  ));
+ const overnightNotes=transfers.filter(t=>t.automatic).map(t=>({
+  guard:t.guard,fromWeek:t.fromWeek,toWeek:t.toWeek,post:t.post,
+  note:t.deduplicated?'Already present on Sunday; following-week copy excluded.':'Sunday 23:00 clock-in; automatically counted in the earlier payroll week.'
+ }));
  applyRows(state);
- return {masterStaffing:staffingHoursSummary(workspace.master,day),weeklyStaffing:staffingHoursSummary(state,day),week,isTest:!!state.isTest,masterHours,scheduledHours,payrollHours,weeklyDelta:scheduledHours-masterHours,payrollDelta:payrollHours-scheduledHours,incoming,outgoing,reconciliation:payrollHours-scheduledHours-incoming+outgoing,masterOverlap:master.reduce((n,r)=>n+(r.end-r.start)/60,0)-masterHours,weeklyOverlap:weekly.reduce((n,r)=>n+(r.end-r.start)/60,0)-scheduledHours,paidLeave:sum(pay,'paidLeave'),adjustments:sum(pay,'adjustmentHours'),payable:sum(pay,'payable'),changes,payrollChanges,transfers};
+ return {masterStaffing:staffingHoursSummary(workspace.master,day),weeklyStaffing:staffingHoursSummary(state,day),week,isTest:!!state.isTest,masterHours,scheduledHours,payrollHours,weeklyDelta:scheduledHours-masterHours,payrollDelta:payrollHours-scheduledHours,incoming,outgoing,reconciliation:payrollHours-scheduledHours-incoming+outgoing,masterOverlap:master.reduce((n,r)=>n+(r.end-r.start)/60,0)-masterHours,weeklyOverlap:weekly.reduce((n,r)=>n+(r.end-r.start)/60,0)-scheduledHours,paidLeave:sum(pay,'paidLeave'),adjustments:sum(pay,'adjustmentHours'),payable:sum(pay,'payable'),changes,payrollChanges,transfers,overnightNotes};
 }
