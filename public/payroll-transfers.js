@@ -20,11 +20,12 @@ function incomingShiftRecords(workspace,records){
 // Derive payroll ownership from the clock-in week across two saved schedules.
 // The preceding afternoon assignment is irrelevant, including its guard.
 export function automaticSundayOvernightTransfers(workspace,week){
- return sundayContinuationCandidates(workspace,week).map(c=>({
+ return sundayContinuationCandidates(workspace,week).filter(c=>!c.needsReview).map(c=>({
   id:'automatic-sunday:'+c.id,guard:c.guard,fromWeek:c.fromWeek,toWeek:c.toWeek,
   segment:segmentKey(c.shift),day:c.shift.day,hours:c.hours,
   post:c.shift.post,start:c.shift.start,end:c.shift.end,
-  billable:!!c.shift.billable,automatic:true,deduplicated:!!c.alreadyInSunday
+  billable:!!c.shift.billable,automatic:true,deduplicated:!!c.alreadyInSunday,
+  note:c.alreadyInSunday?'Already recorded in prior Sunday schedule; exclude next-week copy.':'Automatically attributed to Sunday clock-in workweek.'
  }));
 }
 export function payrollForWeek(workspace,week,stateOverride=null){const state=stateOverride||workspace.weeks[week]||{rows:[],plans:{},overrides:{},events:[]};if(state.isTest)return [];const nextEnd=new Date(week+'T12:00:00Z');nextEnd.setUTCDate(nextEnd.getUTCDate()+7);
@@ -66,8 +67,18 @@ export function sundayContinuationCandidates(workspace,week){
   // Older schedules may already contain the very same overnight in the
   // preceding Sunday's own column. Exclude the next-week copy from payroll
   // without adding a second 8-hour credit to the preceding week.
-  const alreadyInSunday=prior.some(r=>r.guard===shift.guard&&r.day===6&&r.p===1&&r.start===1380&&r.end===1860);
-  candidates.push({id,guard:shift.guard,shift,fromWeek:week,toWeek:previousWeek,hours:8,alreadyInSunday});
+  const sameTime=prior.filter(r=>r.day===6&&r.p===1&&r.start===shift.start&&r.end===shift.end);
+  // A duplicate needs guard AND post to agree. A shift at another post is
+  // not proof of a duplicate; defer conflicting records to manager review.
+  const exact=sameTime.filter(r=>r.guard===shift.guard&&r.post===shift.post);
+  const conflict=sameTime.filter(r=>(r.guard===shift.guard&&r.post!==shift.post)
+    ||(r.post===shift.post&&r.guard!==shift.guard));
+  const alreadyInSunday=exact.length===1&&!conflict.length;
+  const needsReview=!!conflict.length||exact.length>1;
+  candidates.push({id,guard:shift.guard,shift,fromWeek:week,toWeek:previousWeek,hours:8,
+   alreadyInSunday,needsReview,reason:needsReview
+    ?'An overlapping Sunday overnight already exists with a different post or guard, or more than one identical record. Review the two schedules before assigning these hours to a payroll week.'
+    :''});
  }
  return candidates;
 }
