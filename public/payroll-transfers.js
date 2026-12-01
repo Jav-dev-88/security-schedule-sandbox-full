@@ -82,4 +82,42 @@ export function sundayContinuationCandidates(workspace,week){
  }
  return candidates;
 }
+// Read-only audit of EVERY saved weekly schedule. Old saved schedules need
+// no bulk rewrite: payrollForWeek() recalculates ownership using both weeks
+// each time it runs. This index exposes historical gaps and decisions for
+// managers to verify without touching assignments or the audit trail.
+export function historicalSundayPayrollAudit(workspace){
+ const items=[];
+ for(const week of Object.keys(workspace.weeks||{}).sort()){
+  const state=workspace.weeks[week];
+  if(!state||state.isTest)continue;
+  const day=new Date(week+'T12:00:00Z');
+  day.setUTCDate(day.getUTCDate()-7);
+  const previousWeek=day.toISOString().slice(0,10);
+  const prior=workspace.weeks[previousWeek];
+  const candidates=new Map(sundayContinuationCandidates(workspace,week)
+    .map(c=>[segmentKey(c.shift)+'|'+c.guard,c]));
+  for(const shift of ledger(state).filter(r=>
+   r.guard&&!r.paidHoliday&&r.p===1&&r.day===0&&r.start===1380&&r.end===1860)){
+   const segment=segmentKey(shift);
+   const candidate=candidates.get(segment+'|'+shift.guard);
+   const manual=transferForShift(workspace,week,shift);
+   const optedOut=(workspace.continuationDecisions||[]).some(d=>
+    d.decision==='NO'&&d.fromWeek===week&&d.guard===shift.guard&&d.id?.includes(segment));
+   const status=!prior||prior.isTest?'missing-previous-week':
+    manual?'manual-transfer':
+    optedOut?'manual-exception':
+    candidate?.needsReview?'needs-review':
+    candidate?.alreadyInSunday?'duplicate-excluded':
+    candidate?'counted-on-sunday':'needs-review';
+   items.push({week,previousWeek,guard:shift.guard,post:shift.post,
+    source:shift.source,start:shift.start,end:shift.end,hours:8,status,
+    reason:candidate?.reason||(!prior?'The prior Sunday weekly schedule is missing.':prior.isTest?'The preceding week is a test schedule.':'')});
+  }
+ }
+ const count=status=>items.filter(r=>r.status===status).length;
+ return {items,total:items.length,automatic:count('counted-on-sunday'),
+  duplicates:count('duplicate-excluded'),manual:count('manual-transfer')+count('manual-exception'),
+  review:count('needs-review')+count('missing-previous-week')};
+}
 export function answerSundayContinuation(workspace,week,id,accept){const candidate=sundayContinuationCandidates(workspace,week).find(c=>c.id===id);if(!candidate)throw Error('These shifts changed. Refresh and review them again.');if(accept)return addPayrollTransfer(workspace,week,candidate.shift,candidate.toWeek,'Sunday 23:00–07:00 overnight: count on Sunday clock-in week');const next=structuredClone(workspace);next.continuationDecisions??=[];next.continuationDecisions.push({id,guard:candidate.guard,fromWeek:week,toWeek:candidate.toWeek,decision:'NO',created:new Date().toISOString()});return next;}
