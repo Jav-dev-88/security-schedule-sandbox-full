@@ -15,7 +15,24 @@ function incomingShiftRecords(workspace,records){
   return bounds.slice(0,-1).map((start,i)=>({...t,start,end:bounds[i+1],billable:t.billable||billing.some(([a,b])=>a<=start&&b>=bounds[i+1])}));
  });
 }
-export function payrollForWeek(workspace,week,stateOverride=null){const state=stateOverride||workspace.weeks[week]||{rows:[],plans:{},overrides:{},events:[]};if(state.isTest)return [];const out=(workspace.payrollTransfers||[]).filter(t=>t.fromWeek===week),incoming=(workspace.payrollTransfers||[]).filter(t=>t.toWeek===week&&!workspace.weeks[t.fromWeek]?.isTest);const result=payrollSummary(state,8,out.map(t=>t.segment)),groups=new Map(result.map(g=>[g.guard+'|'+g.day,g]));
+// Sunday 15:00–23:00 followed by the same guard's next-week Monday
+// 23:00–07:00 row represents a continuous Sunday-start overnight for payroll.
+// Derive its ownership instead of persisting an extra transfer: calculations
+// remain correct when either schedule is edited or a saved week is reloaded.
+export function automaticSundayOvernightTransfers(workspace,week){
+ return sundayContinuationCandidates(workspace,week).map(c=>({
+  id:'automatic-sunday:'+c.id,guard:c.guard,fromWeek:c.fromWeek,toWeek:c.toWeek,
+  segment:segmentKey(c.shift),day:c.shift.day,hours:c.hours,
+  post:c.shift.post,start:c.shift.start,end:c.shift.end,
+  billable:!!c.shift.billable,automatic:true
+ }));
+}
+export function payrollForWeek(workspace,week,stateOverride=null){const state=stateOverride||workspace.weeks[week]||{rows:[],plans:{},overrides:{},events:[]};if(state.isTest)return [];const nextEnd=new Date(week+'T12:00:00Z');nextEnd.setUTCDate(nextEnd.getUTCDate()+7);
+ const followingWeek=nextEnd.toISOString().slice(0,10);
+ const automaticOut=automaticSundayOvernightTransfers(workspace,week);
+ const automaticIn=automaticSundayOvernightTransfers(workspace,followingWeek).filter(t=>t.toWeek===week);
+ const out=[...(workspace.payrollTransfers||[]).filter(t=>t.fromWeek===week),...automaticOut];
+ const incoming=[...(workspace.payrollTransfers||[]).filter(t=>t.toWeek===week&&!workspace.weeks[t.fromWeek]?.isTest),...automaticIn];const result=payrollSummary(state,8,out.map(t=>t.segment)),groups=new Map(result.map(g=>[g.guard+'|'+g.day,g]));
  const group=(guard,day)=>{const k=guard+'|'+day;if(!groups.has(k))groups.set(k,{guard,day,shifts:[],worked:0,billable:0,nonBillable:0,regular:0,extraWorked:0,paidLeave:0,adjustmentHours:0,payable:0,overlap:0,crossSunday:false});return groups.get(k);};
  for(const [key,h]of workedTotalsByDay(out)){const split=key.lastIndexOf('|');group(key.slice(0,split),+key.slice(split+1)).transferredOut=h.worked;}
  // A transfer changes the payroll week, not the actual date worked. Deduplicate
