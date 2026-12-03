@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);let list=[];
 $('back').onclick=()=>location.assign('/');
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(path,options){const r=await fetch('/api/guard-links/'+path,{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...options});let v=await r.json();if(!r.ok)throw Error(v.error||'Request failed.');return v}
 async function load(){try{const r=await api('list');const current=$('guard').value;$('guard').replaceChildren(...r.guards.map(g=>new Option(g,g)));if(r.guards.includes(current))$('guard').value=current;list=r.links;render();$('status').textContent=''}catch(e){$('status').textContent=e.message+' Sign in as a manager in the main app first.'}}
 function render(){const names=[...new Set(list.map(l=>l.guard_name))];$('links').innerHTML=names.map(name=>{const group=list.filter(l=>l.guard_name===name),active=group.find(l=>!l.revoked_at&&l.expires_at>Date.now());return '<div class="shift"><b>'+esc(name)+'</b><span>'+ (active?'Active until '+new Date(active.expires_at).toLocaleDateString():'No active link')+'</span></div>'}).join('')||'<div class="empty">No links generated yet.</div>'}
