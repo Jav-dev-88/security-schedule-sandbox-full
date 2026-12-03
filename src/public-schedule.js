@@ -39,12 +39,17 @@ function localToday(){
  const get=key=>parts.find(p=>p.type===key)?.value;
  return [get('year'),get('month'),get('day')].join('-');
 }
-export function publicSchedule(workspace){
+export function publicSchedule(workspace,requestedWeek=''){
+ // Return the complete archive of saved week-ending dates, but render only the
+ // chosen week's read-only assignments to keep old archives fast on iPads.
+ const availableWeeks=Object.keys(workspace.weeks||{}).sort((a,b)=>b.localeCompare(a));
  const today=localToday();
- const upcoming=Object.keys(workspace.weeks||{}).filter(end=>end>=today).sort().slice(0,3);
+ const chosen=availableWeeks.includes(requestedWeek)?requestedWeek:
+  availableWeeks.filter(end=>end>=today).sort()[0]||availableWeeks[0]||'';
  return {
   title:safeLabel(workspace.settings?.title||'Security Operations'),
   updated:'latest saved schedule',
-  weeks:upcoming.map(end=>displayWeek(end,workspace.weeks[end],workspace.master))
+  availableWeeks,
+  weeks:chosen?[displayWeek(chosen,workspace.weeks[chosen],workspace.master)]:[]
  };
 }
