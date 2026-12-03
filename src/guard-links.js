@@ -32,9 +32,8 @@ export async function guardLinkApi(request,db,url,user,readWorkspace,audit){
  if(path==='/api/guard-links/list'&&method==='GET'){
   const {workspace}=await readWorkspace(db);
   const names=new Set([...(workspace.staff||[]).map(s=>typeof s==='string'?s:s?.name),...Object.keys(workspace.staffProfiles||{})]);
-  for(const state of Object.values(workspace.weeks||{})){
-   // Staff may be referenced in saved schedules even when absent from staff directory.
-   for(const row of state.rows||[])for(const name of Object.values(row.plans||{}))if(typeof name==='string')names.add(name);
+  for(const state of [workspace.master,...Object.values(workspace.weeks||{})]){
+   for(const row of state?.rows||[])for(const name of row.guards||[])if(typeof name==='string')names.add(name);
   }
   const links=await db.prepare('SELECT guard_name,created_at,expires_at,revoked_at FROM guard_view_links ORDER BY guard_name').all();
   return send({guards:[...names].filter(n=>typeof n==='string'&&n.trim()&&!/^open$|^blank shift$/i.test(n)).sort(),links:links.results||[]});
@@ -46,7 +45,8 @@ export async function guardLinkApi(request,db,url,user,readWorkspace,audit){
   const {workspace}=await readWorkspace(db);
   const known=guardView(workspace,name).weeks.some(w=>w.shifts.length>0)
    ||Object.keys(workspace.staffProfiles||{}).includes(name)
-   ||(workspace.staff||[]).some(s=>(typeof s==='string'?s:s?.name)===name);
+   ||(workspace.staff||[]).some(s=>(typeof s==='string'?s:s?.name)===name)
+   ||[workspace.master,...Object.values(workspace.weeks||{})].some(state=>(state?.rows||[]).some(row=>(row.guards||[]).includes(name)));
   if(!known)return error(404,'Guard not found in the schedule or staff list.');
   if(path==='/api/guard-links/revoke'){
    await db.prepare('UPDATE guard_view_links SET revoked_at=? WHERE guard_name=? AND revoked_at IS NULL').bind(new Date().toISOString(),name).run();
