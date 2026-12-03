@@ -15,7 +15,7 @@ table{border-collapse:collapse;width:100%;min-width:950px;font-size:13px}
 th,td{border:1px solid #334b62;padding:9px 7px;text-align:center;vertical-align:middle}
 th{background:#20384e}th:first-child,td:first-child{text-align:left;min-width:190px}
 tbody tr:nth-child(even){background:#142338}tbody tr:nth-child(odd){background:#102033}
-.open{color:#ffd588;font-weight:700}.time{font-size:12px;color:#bdcfe1;white-space:nowrap}
+.open{color:#ffd588;font-weight:700}.blank{color:#aab9c9}.coverage{background:#233a4d}.coverage small{display:block;color:#b7e6db;font-weight:600}.time{font-size:12px;color:#bdcfe1;white-space:nowrap}.cell-time{display:block;font-size:11px;color:#bacbdb}.cell-item+.cell-item{border-top:1px solid #39536a;margin-top:5px;padding-top:5px}
 .platoon{background:#304b61;color:#fff;font-weight:700;text-align:left;padding:10px 12px}
 #status{min-height:1.5em}.err{color:#ffb1a2}
 @media(max-width:600px){main{padding:12px}header{padding:14px}th,td{padding:7px 5px}}
@@ -35,8 +35,8 @@ function render(){
  let html='<h2>W-E '+escapeHtml(date(week.end))+' · '+escapeHtml(date(week.dates[0]))+' – '+escapeHtml(date(week.dates[6]))+'</h2>';
  for(let p=1;p<=3;p++){
   const rows=week.rows.filter(r=>r.platoon===p);
-  html+='<h3 class="platoon">'+['FIRST','SECOND','THIRD'][p-1]+' PLATOON</h3><div class="table-scroll"><table><thead><tr><th>Post / Time</th>'+days.map((day,i)=>'<th>'+day+'<div class="time">'+escapeHtml(date(week.dates[i]))+'</div></th>').join('')+'</tr></thead><tbody>';
-  html+=rows.length?rows.map(r=>'<tr><td><strong>'+escapeHtml(r.post)+'</strong><div class="time">'+escapeHtml(r.start)+' – '+escapeHtml(r.end)+'</div></td>'+r.days.map(names=>'<td class="'+(names.length===1&&names[0]==='OPEN'?'open':'')+'">'+names.map(escapeHtml).join('<div>')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="8">No shifts scheduled</td></tr>';
+  html+='<h3 class="platoon">'+['FIRST','SECOND','THIRD'][p-1]+' PLATOON</h3><div class="table-scroll"><table><thead><tr><th>Post / Location</th><th>Time In</th><th>Time Out</th><th>Hours</th>'+days.map((day,i)=>'<th>'+day+'<div class="time">'+escapeHtml(date(week.dates[i]))+'</div></th>').join('')+'</tr></thead><tbody>';
+  html+=rows.length?rows.map(r=>'<tr><td><strong>'+escapeHtml(r.post)+'</strong></td><td>'+escapeHtml(r.start)+'</td><td>'+escapeHtml(r.end)+'</td><td>'+escapeHtml(r.hours)+'</td>'+r.days.map(items=>'<td class="'+(items.some(item=>item.status==='open')?'open':items.every(item=>item.status==='blank')?'blank':items.some(item=>item.status==='coverage')?'coverage':'')+'">'+items.map(item=>'<div class="cell-item">'+escapeHtml(item.label)+(item.status==='coverage'?'<small>Covering</small>':'')+(item.holiday?'<small>Paid holiday — off</small>':'')+(item.time?'<span class="cell-time">'+escapeHtml(item.time)+'</span>':'')+'</div>').join('')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="11">No shifts scheduled</td></tr>';
   html+='</tbody></table></div>';
  }
  $('schedule').innerHTML=html;
