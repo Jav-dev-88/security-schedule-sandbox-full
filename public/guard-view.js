@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let data,shown='mine';
-const token=location.hash.replace(/^#/,'');history.replaceState({},'',location.pathname);
+const token=location.hash.replace(/^#/,''); // Fragment is never included in HTTP requests; retain for bookmarks.
 const t=n=>{const v=((Number(n)||0)%1440+1440)%1440;return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0')};
 async function refresh(){if(!/^[a-f0-9]{64}$/.test(token)){$('status').textContent='This link is invalid. Ask your manager to create a new one.';return}
 $('status').textContent='Loading schedule…';try{const response=await fetch('/api/guard-links/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store'});const result=await response.json();if(!response.ok)throw Error(result.error||'Unable to open link.');
