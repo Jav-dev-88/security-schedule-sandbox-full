@@ -16,7 +16,7 @@ test('public view exposes only the read-only schedule fields', () => {
   }}
  };
  const result=publicSchedule(workspace);
- assert.deepEqual(Object.keys(result).sort(),['title','updated','weeks']);
+ assert.deepEqual(Object.keys(result).sort(),['availableWeeks','title','updated','weeks']);
  assert.equal(result.weeks.length,1);
  assert.deepEqual(Object.keys(result.weeks[0]).sort(),['dates','end','rows']);
  assert.deepEqual(Object.keys(result.weeks[0].rows[0]).sort(),['days','end','hours','platoon','post','start']);
@@ -25,9 +25,26 @@ test('public view exposes only the read-only schedule fields', () => {
  assert.doesNotMatch(JSON.stringify(result),/555-000|secret|payrollTransfers|staffProfiles/);
 });
 
-test('public view hides historical weeks and private metadata', () => {
- const result=publicSchedule({settings:{title:'Building'},weeks:{'2020-01-05':{}}});
- assert.deepEqual(result.weeks,[]);
+test('historical saved weeks remain selectable without exposing private data', () => {
+ const state={rows:[],plans:{},overrides:{},events:[],adjustments:[{secret:'not public'}]};
+ const archive={'2020-01-05':state,'2026-11-29':state,'2099-12-27':state};
+ const workspace={settings:{title:'Building'},weeks:archive};
+ const result=publicSchedule(workspace,'2020-01-05');
+ assert.deepEqual(result.availableWeeks,['2099-12-27','2026-11-29','2020-01-05']);
+ assert.equal(result.weeks.length,1);
+ assert.equal(result.weeks[0].end,'2020-01-05');
+ assert.doesNotMatch(JSON.stringify(result),/not public|adjustments/);
+ const recent=publicSchedule(workspace);
+ assert.equal(recent.weeks.length,1);
+ assert.equal(recent.weeks[0].end,'2099-12-27');
+ const invalid=publicSchedule(workspace,'not-a-week');
+ assert.equal(invalid.weeks.length,1);
+});
+test('historical-only archive still opens by default',()=>{
+ const empty={rows:[],plans:{},overrides:{},events:[]};
+ const result=publicSchedule({weeks:{'2020-01-05':empty}});
+ assert.deepEqual(result.availableWeeks,['2020-01-05']);
+ assert.equal(result.weeks[0].end,'2020-01-05');
 });
 
 test('public schedule matches saved weekly Blank shift versus OPEN',()=>{
