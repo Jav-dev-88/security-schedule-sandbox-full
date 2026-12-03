@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guard Schedule · Security Operations</title>
+<style>
+:root{font-family:system-ui,Arial,sans-serif;color:#e9f1fa;background:#0c1625}
+*{box-sizing:border-box}body{margin:0}header{background:#13243a;padding:18px 20px;border-bottom:1px solid #36506a}
+main{max-width:1480px;margin:auto;padding:18px}
+h1{font-size:clamp(21px,3vw,30px);margin:0 0 5px}h2{font-size:19px;margin:24px 0 10px}
+p{color:#bed0df}header p{margin:0}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+button,select,a{font:inherit}button,select{border:1px solid #4b718f;background:#20394f;color:white;border-radius:8px;padding:10px 13px}
+button{cursor:pointer}a{color:#8ee0fa}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note{padding:12px 14px;border-radius:9px;background:#172d42;border:1px solid #36506a}
+.table-scroll{overflow-x:auto;border-radius:10px;border:1px solid #36506a}
+table{border-collapse:collapse;width:100%;min-width:950px;font-size:13px}
+th,td{border:1px solid #334b62;padding:9px 7px;text-align:center;vertical-align:middle}
+th{background:#20384e}th:first-child,td:first-child{text-align:left;min-width:190px}
+tbody tr:nth-child(even){background:#142338}tbody tr:nth-child(odd){background:#102033}
+.open{color:#ffd588;font-weight:700}.time{font-size:12px;color:#bdcfe1;white-space:nowrap}
+.platoon{background:#304b61;color:#fff;font-weight:700;text-align:left;padding:10px 12px}
+#status{min-height:1.5em}.err{color:#ffb1a2}
+@media(max-width:600px){main{padding:12px}header{padding:14px}th,td{padding:7px 5px}}
+@media print{@page{size:legal landscape;margin:.3in}body{background:white;color:black}header,main{padding:0}button,.toolbar,.note{display:none!important}.table-scroll{overflow:visible;border:0}table{min-width:0;font-size:9px}th,td{border:1px solid #888;padding:3px}th{background:#ddd!important;color:#000}tbody tr{background:white!important}.platoon{background:#ccc!important;color:#000}.time,p{color:#333}h2{page-break-after:avoid}}
+</style></head>
+<body><header><div class="top"><div><h1>Security Operations · Guard Schedule</h1><p>Read-only schedule · No sign-in required</p></div><div class="toolbar"><button id="refresh" type="button">Refresh</button><button id="print" type="button">Print</button><a href="/">Manager / personal login</a></div></div></header>
+<main><div class="toolbar"><label for="week">Schedule week</label><select id="week" aria-label="Select schedule week"></select><span id="status" role="status" aria-live="polite"></span></div><p class="note">Only upcoming saved schedules appear here. For personal hours, missing-hours requests, vacation or switches, use your account login.</p><section id="schedule" aria-label="Weekly guard schedule"></section></main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const escapeHtml = input => String(input ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date = s => {const [y,m,d] = s.split('-'); return m+'/'+d+'/'+y;};
+const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+let weeks=[];
+function render(){
+ const week=weeks.find(w=>w.end===$('week').value);
+ if(!week){$('schedule').innerHTML='<p>No current or upcoming saved schedule is available. Please contact the manager.</p>';return;}
+ let html='<h2>W-E '+escapeHtml(date(week.end))+' · '+escapeHtml(date(week.dates[0]))+' – '+escapeHtml(date(week.dates[6]))+'</h2>';
+ for(let p=1;p<=3;p++){
+  const rows=week.rows.filter(r=>r.platoon===p);
+  html+='<h3 class="platoon">'+['FIRST','SECOND','THIRD'][p-1]+' PLATOON</h3><div class="table-scroll"><table><thead><tr><th>Post / Time</th>'+days.map((day,i)=>'<th>'+day+'<div class="time">'+escapeHtml(date(week.dates[i]))+'</div></th>').join('')+'</tr></thead><tbody>';
+  html+=rows.length?rows.map(r=>'<tr><td><strong>'+escapeHtml(r.post)+'</strong><div class="time">'+escapeHtml(r.start)+' – '+escapeHtml(r.end)+'</div></td>'+r.days.map(names=>'<td class="'+(names.length===1&&names[0]==='OPEN'?'open':'')+'">'+names.map(escapeHtml).join('<div>')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="8">No shifts scheduled</td></tr>';
+  html+='</tbody></table></div>';
+ }
+ $('schedule').innerHTML=html;
+}
+async function load(){
+ $('status').textContent='Loading saved schedule…';$('status').className='';
+ try{
+  const res=await fetch('/api/public-schedule',{credentials:'omit',cache:'no-store'});
+  const data=await res.json();if(!res.ok)throw Error(data.error||'Unable to load schedule');
+  const current=$('week').value;weeks=data.weeks||[];
+  $('week').replaceChildren(...weeks.map(w=>{const opt=document.createElement('option');opt.value=w.end;opt.textContent='W-E '+date(w.end);return opt;}));
+  if(weeks.some(w=>w.end===current))$('week').value=current;
+  $('status').textContent='Latest saved schedule';render();
+ }catch(error){$('status').className='err';$('status').textContent=error.message;$('schedule').textContent='Could not load the schedule.';}
+}
+$('week').addEventListener('change',render);
+$('refresh').addEventListener('click',load);
+$('print').addEventListener('click',()=>window.print());
+load();
+</script></body></html>
