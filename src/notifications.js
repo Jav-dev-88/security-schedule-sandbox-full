@@ -42,12 +42,45 @@ export async function notificationApi(request,user,db,url,env,{body,json,fail,ma
   await audit(db,user,'CREATE_MASTER_ACCOUNT',username);
   return json({ok:true,id,username},201);
  }
+ if(path==='/api/master-account/convert-guard'&&method==='POST'){
+  // The new Master account must first be fully activated, so jrasheed can
+  // never be converted before a separate working Admin login exists.
+  const master=await db.prepare("SELECT u.id,u.disabled,u.must_change FROM master_account m JOIN users u ON u.id=m.user_id WHERE m.id=1 AND u.role='ADMIN'").first();
+  if(!master||master.disabled||master.must_change||master.id!==user.id)fail(403,'Sign in with your activated separate Master Admin account first.');
+  const input=await body(request);
+  if(input.confirm!=='CONVERT-JRASHEED')fail(400,'Confirm the account conversion.');
+  const candidate=String(input.guardName||'').trim();
+  if(!candidate||candidate.length>80)fail(400,'Choose Sgt. Rasheed’s existing schedule name.');
+  const target=await db.prepare("SELECT * FROM users WHERE username='jrasheed'").first();
+  if(!target)fail(404,'The jrasheed account was not found. No changes were made.');
+  if(target.id===master.id)fail(409,'The Master login and jrasheed must be separate accounts.');
+  if(target.disabled)fail(409,'The existing account is disabled. Restore it before converting.');
+  if(target.role==='GUARD')fail(409,'jrasheed is already a Guard. Review its linked schedule name in Staff Management.');
+  if(target.role!=='ADMIN')fail(409,'jrasheed is not an Admin account. No changes were made.');
+  const row=await db.prepare('SELECT data FROM workspace WHERE id=1').first();
+  if(!row)fail(409,'The saved staff roster is unavailable.');
+  const workspace=JSON.parse(row.data);
+  const roster=[...(workspace.staff||[]),...(workspace.temporaryStaff||[])];
+  const rosterName=roster.find(name=>String(name).trim().toLowerCase()===candidate.toLowerCase());
+  if(!rosterName||(workspace.inactiveStaff||[]).some(n=>String(n).trim().toLowerCase()===candidate.toLowerCase()))fail(409,'Choose the existing active Sgt. Rasheed record from Staff Management.');
+  if(!/rasheed/i.test(rosterName))fail(400,'Choose Sgt. Rasheed’s staff record, not another guard.');
+  const duplicate=await db.prepare('SELECT id FROM users WHERE guard_name=? COLLATE NOCASE AND disabled=0 AND id<>?').bind(rosterName,target.id).first();
+  if(duplicate)fail(409,'This guard schedule name is already linked to a different login. Review the duplicate first; no accounts were changed.');
+  const admins=await db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='ADMIN' AND disabled=0 AND id<>?").bind(target.id).first();
+  if(admins.count<1)fail(409,'A separate active Admin must remain before converting jrasheed.');
+  const outcome=await db.prepare("UPDATE users SET role='GUARD',guard_name=?,name=? WHERE id=? AND role='ADMIN' AND disabled=0 AND EXISTS(SELECT 1 FROM master_account m JOIN users u ON u.id=m.user_id WHERE m.id=1 AND u.id=? AND u.role='ADMIN' AND u.disabled=0 AND u.must_change=0)").bind(rosterName,rosterName,target.id,master.id).run();
+  if(outcome.meta.changes!==1)fail(409,'Account changed during conversion. Reload and try again.');
+  // Revoke current sessions so any former Admin session cannot retain privileges.
+  await db.prepare('DELETE FROM sessions WHERE user_id=?').bind(target.id).run();
+  await audit(db,user,'CONVERT_JRASHEED_TO_GUARD','Retained username jrasheed; linked existing roster '+rosterName);
+  return json({ok:true,username:'jrasheed',guardName:rosterName,role:'GUARD'});
+ }
  if(path==='/api/notification-settings'&&method==='GET'){
   manager(user);
   const config=await settings(db);
   const master=await db.prepare("SELECT u.id,u.username,u.name,u.disabled FROM master_account m JOIN users u ON u.id=m.user_id WHERE m.id=1 AND u.role='ADMIN'").first();
   return json({settings:user.role==='ADMIN'?config:{inAppEnabled:config.inAppEnabled,emailEnabled:config.emailEnabled,recipients:[]},
-   master:master?{id:master.id,username:master.username,name:master.name,disabled:!!master.disabled}:null,
+   master:master?{id:master.id,username:master.username,name:master.name,disabled:!!master.disabled,isCurrentMaster:master.id===user.id}:null,
    emailRelayConfigured:!!(env.MAIL_WEBHOOK_URL&&env.MAIL_RELAY_TOKEN)});
  }
  if(path==='/api/notification-settings'&&method==='PATCH'){
