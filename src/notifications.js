@@ -36,15 +36,12 @@ export async function notificationApi(request,user,db,url,env,{body,json,fail,ma
  if(path==='/api/notifications'&&method==='GET'){
   manager(user);
   const config=await settings(db);
-  const tables=[['requests','VACATION_SWITCH'],['guard_submissions','SUBMISSION'],['vacation_move_requests','VACATION_MOVE']];
-  const results=await Promise.all(tables.map(async ([table])=>{
-   const rows=await db.prepare('SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM '+table+' r JOIN users u ON u.id=r.user_id WHERE r.status=\'PENDING\' ORDER BY r.created_at DESC LIMIT 100').all().catch(async error=>{
-    // Vacation moves have no `kind` field in the existing schema.
-    if(table!=='vacation_move_requests')throw error;
-    return db.prepare("SELECT r.id,'VACATION_MOVE' AS kind,r.payload,r.created_at,u.name AS requester_name FROM vacation_move_requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100").all();
-   });
-   return rows.results;
-  }));
+  const queries=[
+   "SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100",
+   "SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM guard_submissions r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100",
+   "SELECT r.id,'VACATION_MOVE' AS kind,r.payload,r.created_at,u.name AS requester_name FROM vacation_move_requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100"
+  ];
+  const results=await Promise.all(queries.map(async query=>(await db.prepare(query).all()).results));
   const items=results.flat().map(r=>{let p={};try{p=JSON.parse(r.payload);}catch{}
    return {id:r.id,kind:r.kind,label:requestKinds[r.kind]||'Request',name:r.requester_name,date:p.workDate||p.from||p.week||'',hours:r.kind==='MISSING_HOURS'?Number(p.hours)||0:null,submitted:r.created_at};})
    .sort((a,b)=>String(b.submitted).localeCompare(String(a.submitted))).slice(0,40);
