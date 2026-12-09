@@ -3,7 +3,7 @@ import {masterShiftOptions,shiftSignature,checkPlannedSwitch,applyPlannedSwitch}
 import {datesForWeek,scheduleToday,currentScheduleWeek} from '../public/workspace-model.js';
 import {saveAdjustment} from '../public/pay-adjustments.js';
 
-export async function submissionsApi(request,user,db,url,{body,json,fail,manager,canManage,readWorkspace,writeWorkspace,audit,now}){
+export async function submissionsApi(request,user,db,url,{body,json,fail,manager,canManage,readWorkspace,writeWorkspace,audit,now,notify}){
  const path=url.pathname,method=request.method;
  if(!path.startsWith('/api/submissions')&&path!=='/api/master-switch-options')return null;
  const partnerFor=async id=>{const partner=await db.prepare("SELECT * FROM users WHERE id=? AND guard_name<>'' AND disabled=0 AND id<>?").bind(id||'',user.id).first();if(!partner||partner.guard_name===user.guard_name)fail(400,'Choose another guard with an active account.');return partner;};
@@ -30,7 +30,7 @@ export async function submissionsApi(request,user,db,url,{body,json,fail,manager
    payload={week,workDate:b.workDate,day:datesForWeek(week).indexOf(b.workDate),hours,...interval,guard:user.guard_name,note};
   }else fail(400,'Choose a future switch or missing hours.');
   const existing=await db.prepare("SELECT payload FROM guard_submissions WHERE user_id=? AND kind=? AND status NOT IN ('DENIED','CANCELLED')").bind(user.id,b.kind).all();if(existing.results.some(r=>{const p=JSON.parse(r.payload);return b.kind==='MISSING_HOURS'?p.workDate===payload.workDate&&(payload.startTime&&p.startTime?p.startTime===payload.startTime&&p.endTime===payload.endTime:p.hours===payload.hours&&p.note===note):p.week===payload.week&&p.fromKey===payload.fromKey&&p.toKey===payload.toKey&&p.partner===payload.partner;}))fail(409,'This request was already submitted. Check My requests.');
-  const id=crypto.randomUUID();await db.prepare('INSERT INTO guard_submissions(id,user_id,kind,payload,partner_user_id,partner_status,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,user.id,b.kind,JSON.stringify(payload),partner?.id||null,partner?'PENDING':'NONE',now()).run();await audit(db,user,'GUARD_SUBMISSION',b.kind+' '+id);return json({id},201);
+  const id=crypto.randomUUID();await db.prepare('INSERT INTO guard_submissions(id,user_id,kind,payload,partner_user_id,partner_status,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,user.id,b.kind,JSON.stringify(payload),partner?.id||null,partner?'PENDING':'NONE',now()).run();await audit(db,user,'GUARD_SUBMISSION',b.kind+' '+id);await notify({id,kind:b.kind,name:user.name,date:payload.workDate||payload.week,hours:b.kind==='MISSING_HOURS'?payload.hours:undefined});return json({id},201);
  }
  const paymentMatch=path.match(/^\/api\/submissions\/([^/]+)\/payments$/);
  if(paymentMatch&&method==='POST'){

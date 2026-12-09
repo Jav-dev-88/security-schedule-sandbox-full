@@ -1,0 +1,19 @@
+#notificationMount{display:inline-flex;position:relative;margin:0 10px;align-items:center}
+.notification-menu{position:relative}.notification-bell{list-style:none;cursor:pointer;background:#203b62;color:#fff;border:1px solid #4a78a8;border-radius:10px;padding:9px 12px;white-space:nowrap}
+.notification-bell::-webkit-details-marker{display:none}
+.notification-count{display:inline-grid;place-items:center;background:#e74455;color:white;border-radius:999px;padding:1px 6px;font-size:12px;font-weight:700;min-width:20px}
+.notification-tray{position:absolute;right:0;top:calc(100% + 9px);z-index:120;width:min(360px,90vw);max-height:420px;overflow:auto;padding:12px;background:#12263f;color:#f5f8ff;border:1px solid #507292;border-radius:12px;box-shadow:0 8px 28px #0009}
+.notification-tray-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.notification-tray-head button{font-size:12px}.notification-item{display:flex;flex-direction:column;width:100%;gap:4px;text-align:left;margin-bottom:7px;border:1px solid #355674;background:#1b3550;color:#eaf3fb;border-radius:8px;padding:10px;cursor:pointer}
+.notification-item span,.notification-item small{font-size:12px;color:#cfdfed}
+.notification-dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:14px 0 18px}
+.notification-card{border:1px solid #3b658b;background:linear-gradient(135deg,#152c48,#102339);color:#f4f8ff;border-radius:12px;padding:18px;min-width:0}
+.notification-card .muted{color:#b9cfe4}.notification-card p{margin:8px 0}.notification-card button{margin-top:8px}
+.notification-card .notification-title{display:flex;gap:10px;align-items:center;margin-bottom:12px}.notification-card .notification-title h3{margin:0;color:#fff}.notification-card .notification-title span{font-size:23px}
+.notification-master{border-color:#598ae1}.notification-master strong{font-variant-numeric:tabular-nums}
+.notification-switch{display:flex;gap:8px;align-items:center;margin:10px 0}
+.notification-switch input{width:18px;height:18px;flex:none}
+.notification-card textarea{display:block;width:100%;margin-top:7px;background:#203954;color:#fff;border:1px solid #557b9d;border-radius:8px;padding:10px;resize:vertical}
+.notification-big-count{font-size:40px;font-weight:800;color:#f9cd82}
+@media(max-width:650px){.notification-tray{right:-20px}.notification-dashboard{grid-template-columns:1fr}}
+@media print{#notificationMount,.notification-dashboard{display:none!important}}
