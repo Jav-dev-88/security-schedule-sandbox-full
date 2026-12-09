@@ -29,8 +29,10 @@ function renderSettings(){
  const active=master&&!master.disabled;
  root.innerHTML='<div class="notification-dashboard">'+
   '<section class="notification-card notification-master"><div class="notification-title"><span>♛</span><h3>Master Admin Login</h3></div>'+
-  (master?'<p><b>'+escapeHtml(master.name)+'</b> · '+(active?'Active':'Disabled')+'</p><p>Username: <strong>'+escapeHtml(master.username)+'</strong></p><p class="muted">Primary Admin account · full administrative access. Passwords are never displayed.</p>':'<p class="muted">No primary Admin account has been created yet.</p>')+
-  (isAdmin?'<button type="button" id="notificationManageMaster">Manage account / reset password</button>':'<p class="muted">Only an Admin can change account details.</p>')+'</section>'+
+  (master?'<p><b>Master Admin</b> · '+(active?'Active':'Disabled')+'</p><p>Username: <strong>'+escapeHtml(master.username)+'</strong></p><p class="muted">Separate Master login, independent of every guard or manager account. Passwords are never displayed.</p>'+
+  (isAdmin?'<button type="button" id="notificationManageMaster">Manage / reset Master password</button>':''):
+  '<p class="muted">No separate Master Admin account has been created. Existing guard, Admin and Manager logins remain unchanged.</p>'+
+  (isAdmin?'<form id="createMasterLogin"><label>Master username<input id="newMasterUsername" autocomplete="off" required minlength="3" maxlength="100" placeholder="security.master"></label><label>Temporary Master password<input id="newMasterPassword" type="password" autocomplete="new-password" required minlength="10" maxlength="128" placeholder="At least 10 characters"></label><button type="submit" class="primary">Create separate Master login</button><p class="muted">The Master account is an additional Admin login with no guard schedule assignment. Its password must be changed at first sign-in. Keep credentials private.</p><p id="masterCreateStatus" role="status"></p></form>':'<p class="muted">Only an Admin can create the Master login.</p>'))+'</section>'+
   '<section class="notification-card"><div class="notification-title"><span>🔔</span><h3>Notification Settings</h3></div>'+
   '<p class="muted">New missing-hours, vacation and switch requests appear in the review queue.</p>'+
   '<form id="notificationSettingsForm"><label class="notification-switch"><input id="notificationInApp" type="checkbox" '+(settings.inAppEnabled?'checked':'')+' '+(!isAdmin?'disabled':'')+'> In-app request bell and pending count</label>'+
@@ -41,7 +43,16 @@ function renderSettings(){
   '<section class="notification-card"><div class="notification-title"><span>📋</span><h3>Pending Requests</h3></div>'+
   '<div class="notification-big-count">'+currentCount+'</div><p class="muted">Requests waiting for an Admin or Manager to review.</p><button type="button" id="notificationReviewRequests">Review requests</button></section></div>';
  if(isAdmin){
-  byId('notificationManageMaster').onclick=()=>onOpenAccounts(master?.username||'');
+  if(master)byId('notificationManageMaster').onclick=()=>onOpenAccounts(master.username);
+  else byId('createMasterLogin').onsubmit=async event=>{
+   event.preventDefault();
+   const message=byId('masterCreateStatus');message.className='muted';message.textContent='Creating Master login…';
+   try{
+    await api('/api/master-account',{method:'POST',body:JSON.stringify({username:byId('newMasterUsername').value,password:byId('newMasterPassword').value})});
+    message.textContent='Master login created. Its temporary password must be changed at first sign-in.';
+    config=await api('/api/notification-settings');renderSettings();
+   }catch(e){message.className='error';message.textContent=e.message;}
+  };
   byId('notificationSettingsForm').onsubmit=async event=>{
    event.preventDefault();const message=byId('notificationSettingsResult');message.textContent='Saving…';
    try{
