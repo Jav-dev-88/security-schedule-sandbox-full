@@ -54,7 +54,7 @@ function renderSettings(){
 }
 export async function refreshNotifications(){
  try{
-  const result=await api('/api/notifications');currentCount=result.count||0;notificationList=result.items||[];
+  const result=await api('/api/notifications');currentCount=result.count||0;notificationList=result.items||[];if(byId('notificationMount'))byId('notificationMount').hidden=result.enabled===false;
   // The outstanding count is a pending-action count, not an unread-message count.
   const badge=byId('notificationCount');if(badge)badge.textContent=String(currentCount);
   renderBellItems();
