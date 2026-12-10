@@ -30,7 +30,11 @@ export async function leaveRequestsApi(request,user,db,url,{body,json,fail,manag
  if(path==='/api/leave-requests'&&method==='GET'){
   const query="SELECT r.*,u.name AS requester_name,u.guard_name AS requester_guard,d.name AS reviewer_name FROM leave_requests r JOIN users u ON u.id=r.user_id LEFT JOIN users d ON d.id=r.decided_by";
   const rows=canManage(user)?await db.prepare(query+' ORDER BY r.created_at DESC LIMIT 300').all():await db.prepare(query+' WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100').bind(user.id).all();
-  return json({requests:rows.results.map(r=>({...r,payload:JSON.parse(r.payload)}))});
+  const personal=rows.results.map(r=>({...r,payload:JSON.parse(r.payload)}));
+  if(!canManage(user))return json({requests:personal});
+  const publicRows=await db.prepare('SELECT r.*,d.name AS reviewer_name FROM public_leave_requests r LEFT JOIN users d ON d.id=r.decided_by ORDER BY r.created_at DESC LIMIT 300').all();
+  const combined=[...personal,...publicRows.results.map(r=>({...r,requester_name:r.guard_name,requester_guard:r.guard_name,source:'PUBLIC',payload:JSON.parse(r.payload)}))].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  return json({requests:combined});
  }
  if(path==='/api/leave-requests'&&method==='POST'){
   if(user.role!=='GUARD'||!user.guard_name)fail(403,'Only an active Guard account can submit personal leave requests.');
@@ -46,7 +50,19 @@ export async function leaveRequestsApi(request,user,db,url,{body,json,fail,manag
  const match=path.match(/^\/api\/leave-requests\/([^/]+)$/);
  if(match&&method==='PATCH'){
   const r=await db.prepare('SELECT * FROM leave_requests WHERE id=?').bind(match[1]).first();
-  if(!r)fail(404,'Time-off request not found.');
+  if(!r){
+   manager(user);
+   const pub=await db.prepare('SELECT * FROM public_leave_requests WHERE id=?').bind(match[1]).first();
+   if(!pub)fail(404,'Time-off request not found.');
+   if(pub.status!=='PENDING')fail(409,'This request has already been decided.');
+   const input=await body(request),action=String(input.action||'');
+   if(!['APPROVE','DENY'].includes(action))fail(400,'Choose approve or deny.');
+   const note=String(input.note||'').trim().slice(0,500),status=action==='APPROVE'?'APPROVED':'DENIED';
+   const result=await db.prepare("UPDATE public_leave_requests SET status=?,decision_note=?,decided_by=?,decided_at=? WHERE id=? AND status='PENDING'").bind(status,note,user.id,now(),pub.id).run();
+   if(!result.meta.changes)fail(409,'This request was already decided.');
+   await audit(db,user,'DECIDE_PUBLIC_LEAVE',pub.id+' '+status);
+   return json({ok:true,status,coverageNeedsReview:status==='APPROVED'});
+  }
   if(r.status!=='PENDING')fail(409,'This request has already been decided.');
   const input=await body(request),action=String(input.action||'');
   if(action==='CANCEL'&&r.user_id===user.id){
