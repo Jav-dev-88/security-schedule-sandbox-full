@@ -4,6 +4,7 @@ import {recheckVacationAssignments} from '../public/workspace-model.js';
 import {vacationMoveApi} from './vacation-move-api.js';
 import {switchShiftOptions} from '../public/future-switches.js';
 import {submissionsApi} from './submissions.js';
+import {leaveRequestsApi} from './leave-requests.js';
 import {ensureSchema} from './schema.js';
 import {schedulePdf} from './pdf.js';
 import {automaticSundayOvernightTransfers} from '../public/payroll-transfers.js';
@@ -58,6 +59,7 @@ async function api(request,env,url,ctx){const db=env.DB;if(!db)fail(503,'DB bind
  const notify=details=>notifyRequestSubmitted(db,env,ctx,details);
  const vacationMove=await vacationMoveApi(request,user,db,url,{body,json,fail,manager,canManage,readWorkspace,writeWorkspace,audit,now,notify});if(vacationMove)return vacationMove;
  const submission=await submissionsApi(request,user,db,url,{body,json,fail,manager,canManage,readWorkspace,writeWorkspace,audit,now,notify});if(submission)return submission;
+ const leaveRequest=await leaveRequestsApi(request,user,db,url,{body,json,fail,manager,canManage,audit,now,notify});if(leaveRequest)return leaveRequest;
  if(path==='/api/workspace'&&method==='GET'){manager(user);return json(await readWorkspace(db));}
  if(path==='/api/recheck-vacations'&&method==='POST'){manager(user);const b=await body(request),{workspace:w,revision}=await readWorkspace(db);let result;try{result=recheckVacationAssignments(w,b.week);}catch(e){fail(400,e.message);}const updated=result.changed?await writeWorkspace(db,user,result.workspace,revision,'Rechecked vacations for W-E '+b.week):revision;return json({...result,revision:updated});}
  if(path==='/api/workspace'&&method==='PUT'){manager(user);const b=await body(request);return json({revision:await writeWorkspace(db,user,b.workspace,b.revision,String(b.reason||'Schedule edited'))});}
