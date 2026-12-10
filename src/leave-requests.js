@@ -1,8 +1,10 @@
 // Guard leave requests are decisions and coverage-review records.
 // They deliberately do not write payable hours or alter the schedule on approval.
 export const leaveTypes=Object.freeze({
- VACATION:'Vacation / days off',SICK:'Sick leave',PERSONAL:'Personal day',
- BEREAVEMENT:'Bereavement',JURY_DUTY:'Jury duty',LOA:'Leave of absence'
+ VACATION:'Vacation',CLINIC:'Clinic Day',BEREAVEMENT:'Bereavement',
+ JURY_DUTY:'Jury Duty',PERSONAL:'Personal',HOLIDAY:'Holiday',UNPAID:'Unpaid',
+ SICK:'Sick Leave',LOA:'Leave of Absence',EMERGENCY:'Emergency',
+ COMP_DAY:'Compensatory Day',OTHER:'Other'
 });
 const dateIsValid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
 export function validateLeaveRequest(data){
@@ -19,7 +21,9 @@ export function validateLeaveRequest(data){
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)||endTime<=startTime)throw Error('Enter valid partial-day start and end times.');
  }
  const note=String(data.note||'').trim().slice(0,500);
- return {kind,from,to,days,partial,startTime,endTime,note};
+ const otherReason=kind==='OTHER'?String(data.otherReason||'').trim().slice(0,80):'';
+ if(kind==='OTHER'&&!otherReason)throw Error('Specify the type of Other leave.');
+ return {kind,from,to,days,partial,startTime,endTime,note,otherReason};
 }
 export async function leaveRequestsApi(request,user,db,url,{body,json,fail,manager,canManage,audit,now,notify}){
  const path=url.pathname,method=request.method;
