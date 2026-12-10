@@ -2,7 +2,7 @@
 // Never includes private request notes in the public schedule API.
 import {hashPassword} from './auth.js';
 const defaults={inAppEnabled:true,emailEnabled:false,recipients:[]};
-export const requestKinds={MISSING_HOURS:'Missing hours',FUTURE_SWITCH:'Future shift switch',VACATION:'Vacation request',SWITCH:'Shift switch',VACATION_MOVE:'Vacation move'};
+export const requestKinds={MISSING_HOURS:'Missing hours',FUTURE_SWITCH:'Future shift switch',VACATION:'Vacation request',SWITCH:'Shift switch',VACATION_MOVE:'Vacation move',SICK:'Sick leave',PERSONAL:'Personal day',BEREAVEMENT:'Bereavement',JURY_DUTY:'Jury duty',LOA:'Leave of absence'};
 export function parseNotificationSettings(value){
  let obj={};try{obj=JSON.parse(value||'{}');}catch{}
  return {inAppEnabled:obj.inAppEnabled!==false,emailEnabled:obj.emailEnabled===true,recipients:Array.isArray(obj.recipients)?obj.recipients:[]};
@@ -97,7 +97,8 @@ export async function notificationApi(request,user,db,url,env,{body,json,fail,ma
   const queries=[
    "SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100",
    "SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM guard_submissions r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100",
-   "SELECT r.id,'VACATION_MOVE' AS kind,r.payload,r.created_at,u.name AS requester_name FROM vacation_move_requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100"
+   "SELECT r.id,'VACATION_MOVE' AS kind,r.payload,r.created_at,u.name AS requester_name FROM vacation_move_requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100",
+   "SELECT r.id,r.kind,r.payload,r.created_at,u.name AS requester_name FROM leave_requests r JOIN users u ON u.id=r.user_id WHERE r.status='PENDING' ORDER BY r.created_at DESC LIMIT 100"
   ];
   const results=await Promise.all(queries.map(async query=>(await db.prepare(query).all()).results));
   const items=results.flat().map(r=>{let p={};try{p=JSON.parse(r.payload);}catch{}
