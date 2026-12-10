@@ -1,5 +1,7 @@
 // Create only missing tables in the database bound to this new Worker.
 const statements=[
+ "CREATE TABLE IF NOT EXISTS public_leave_requests (id TEXT PRIMARY KEY,guard_name TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'PENDING',decision_note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,decided_by TEXT,decided_at TEXT)",
+ "CREATE INDEX IF NOT EXISTS public_leave_guard_status ON public_leave_requests(guard_name,status)",
  "CREATE TABLE IF NOT EXISTS leave_requests (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'PENDING',decision_note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,decided_by TEXT REFERENCES users(id),decided_at TEXT)",
  "CREATE INDEX IF NOT EXISTS leave_requests_user_status ON leave_requests(user_id,status)",
  "CREATE TABLE IF NOT EXISTS master_account (id INTEGER PRIMARY KEY CHECK(id=1), user_id TEXT NOT NULL UNIQUE REFERENCES users(id))",
