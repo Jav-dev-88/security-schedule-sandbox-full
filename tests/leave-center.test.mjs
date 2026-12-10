@@ -26,7 +26,7 @@ test('Guard requests require authentication and managers review before changes',
  const worker=fs.readFileSync(new URL('../src/worker.js',import.meta.url),'utf8');
  assert.match(worker,/leaveRequestsApi/);
  const publicPage=fs.readFileSync(new URL('../public/guard-schedule.html',import.meta.url),'utf8');
- assert.match(publicPage,/href="\/\?requests=1"/);
+ assert.match(publicPage,/href="\/public-time-off.html"/);
  const adminUI=fs.readFileSync(new URL('../public/auth-ui.js',import.meta.url),'utf8');
  assert.match(adminUI,/managerLeaveRequestHtml/);
  assert.match(adminUI,/wireManagerLeaveDecisions/);
