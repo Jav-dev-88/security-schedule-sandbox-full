@@ -2,7 +2,7 @@
 // Never includes private request notes in the public schedule API.
 import {hashPassword} from './auth.js';
 const defaults={inAppEnabled:true,emailEnabled:false,recipients:[]};
-export const requestKinds={MISSING_HOURS:'Missing hours',FUTURE_SWITCH:'Future shift switch',VACATION:'Vacation request',SWITCH:'Shift switch',VACATION_MOVE:'Vacation move',SICK:'Sick leave',PERSONAL:'Personal day',BEREAVEMENT:'Bereavement',JURY_DUTY:'Jury duty',LOA:'Leave of absence'};
+export const requestKinds={MISSING_HOURS:'Missing hours',FUTURE_SWITCH:'Future shift switch',VACATION:'Vacation request',SWITCH:'Shift switch',VACATION_MOVE:'Vacation move',SICK:'Sick leave',PERSONAL:'Personal day',BEREAVEMENT:'Bereavement',JURY_DUTY:'Jury duty',LOA:'Leave of absence',CLINIC:'Clinic Day',HOLIDAY:'Holiday',UNPAID:'Unpaid',EMERGENCY:'Emergency',COMP_DAY:'Compensatory Day',OTHER:'Other leave'};
 export function parseNotificationSettings(value){
  let obj={};try{obj=JSON.parse(value||'{}');}catch{}
  return {inAppEnabled:obj.inAppEnabled!==false,emailEnabled:obj.emailEnabled===true,recipients:Array.isArray(obj.recipients)?obj.recipients:[]};
