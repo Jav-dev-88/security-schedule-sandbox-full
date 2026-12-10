@@ -13,7 +13,7 @@ test('Other requires label; validation rejects dates and invalid partial interva
  assert.equal(validateLeaveRequest({kind:'OTHER',from:'2026-12-12',to:'2026-12-12',otherReason:'Religious observance'}).otherReason,'Religious observance');
  assert.throws(()=>validateLeaveRequest({kind:'HOLIDAY',from:'2026-12-15',to:'2026-12-14'}),/valid/);
  assert.throws(()=>validateLeaveRequest({kind:'UNPAID',from:'2026-12-01',to:'2027-02-01'}),/31/);
- assert.throws(()=>validateLeaveRequest({kind:'CLINIC',from:'2026-12-12',to:'2026-12-13',partial:true,startTime:'10:00',endTime:'12:00'}),/single date/);
+ assert.throws(()=>validateLeaveRequest({kind:'CLINIC',from:'2026-12-12',to:'2026-12-13',partial:true,startTime:'10:00',endTime:'12:00'}),/one date/);
  assert.throws(()=>validateLeaveRequest({kind:'CLINIC',from:'2026-12-12',to:'2026-12-12',partial:true,startTime:'16:00',endTime:'12:00'}),/valid partial-day/);
 });
 test('Guard requests require authentication and managers review before changes',()=>{
