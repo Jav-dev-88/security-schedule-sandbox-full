@@ -81,6 +81,8 @@ export function managerLeaveRequestHtml(requests){
   const p=r.payload||{};
   return '<div class="manage-card request-center-manager-card"><div><b>'+esc(r.requester_name)+'</b> · '+esc(labelFor(r.kind))+(p.otherReason?' ('+esc(p.otherReason)+')':'')+'</div>'+
   '<p>'+esc(p.from)+' to '+esc(p.to)+(p.partial?' · '+esc(p.startTime)+'–'+esc(p.endTime):'')+' · '+esc(p.days)+' day(s)</p>'+
+  ((p.weeks||[]).length?'<p>Schedule weeks: '+p.weeks.map(w=>'W-E '+esc(w.weekEnding)+' ('+esc(w.days)+' days)').join(' · ')+'</p>':'')+
+  (r.source==='PUBLIC'?'<p class="muted">Submitted without guard sign-in</p>':'')+
   (p.note?'<p>Guard note: '+esc(p.note)+'</p>':'')+
   '<p class="request-status">Status: '+esc(r.status)+(r.decision_note?' · Manager note: '+esc(r.decision_note):'')+'</p>'+
   (r.status==='PENDING'?'<p class="muted">Review staffing and coverage before approving. Approval does not automatically pay hours or edit the weekly schedule.</p>'+
